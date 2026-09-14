@@ -1,5 +1,6 @@
 
 import React from 'react';
+import { Bookmark } from 'lucide-react';
 import { Opportunity } from '../types';
 import { getTypeStyles } from '../constants';
 
@@ -47,11 +48,10 @@ const OpportunityCard: React.FC<OpportunityCardProps> = ({
             e.stopPropagation();
             onToggleBookmark(opportunity.id);
           }}
-          className={`p-3 rounded-2xl transition-all ${isBookmarked ? 'text-pink-500 bg-pink-50 shadow-inner' : 'text-slate-300 hover:text-pink-400'}`}
+          aria-label={isBookmarked ? "Remove from saved" : "Save opportunity"}
+          className={`p-3 rounded-2xl transition-all ${isBookmarked ? 'text-amber-500 bg-amber-50 dark:bg-amber-900/30 shadow-inner' : 'text-slate-300 hover:text-amber-500 dark:hover:text-amber-400'}`}
         >
-          <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill={isBookmarked ? "currentColor" : "none"} viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364" />
-          </svg>
+          <Bookmark className={`h-5 w-5 ${isBookmarked ? 'fill-amber-500 text-amber-500' : 'text-slate-400'}`} />
         </button>
       </div>
 

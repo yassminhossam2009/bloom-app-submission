@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
+import { Bookmark, X, ExternalLink, Clock, MapPin, Globe } from 'lucide-react';
 import { Opportunity, UserProfile } from '../types';
 import { getPersonalizedInsight } from '../services/geminiService';
 
@@ -143,16 +144,17 @@ const OpportunityModal: React.FC<OpportunityModalProps> = ({
           </div>
         </div>
 
-        <div className={`p-8 border-t flex items-center gap-4 ${darkMode ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-100'}`}>
+        <div className={`p-6 sm:p-8 border-t flex items-center gap-4 ${darkMode ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-100'}`}>
           <button 
             onClick={() => onToggleBookmark(opportunity.id)} 
-            className={`p-5 rounded-3xl transition-all border ${isBookmarked ? 'bg-pink-100 border-pink-200 text-pink-600 shadow-inner' : `${darkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-100'} text-slate-300`}`}
+            aria-label={isBookmarked ? "Remove from saved" : "Save opportunity"}
+            className={`p-5 rounded-3xl transition-all border ${isBookmarked ? 'bg-amber-100 border-amber-300 text-amber-600 dark:bg-amber-950/40 dark:border-amber-700' : `${darkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-100'} text-slate-400 hover:text-amber-500`}`}
           >
-            <svg className="h-6 w-6" fill={isBookmarked ? "currentColor" : "none"} viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364" /></svg>
+            <Bookmark className={`h-6 w-6 ${isBookmarked ? 'fill-amber-500 text-amber-500' : ''}`} />
           </button>
-          <a href={opportunity.link} target="_blank" rel="noopener noreferrer" className="flex-grow py-5 bg-sky-500 hover:bg-sky-600 text-white font-black text-lg rounded-[2rem] shadow-xl transition-all flex items-center justify-center gap-3">
+          <a href={opportunity.link} target="_blank" rel="noopener noreferrer" className="flex-grow py-5 bg-violet-600 hover:bg-violet-700 text-white font-black text-lg rounded-[2rem] shadow-xl transition-all flex items-center justify-center gap-3">
             Open Official Application
-            <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
+            <ExternalLink className="h-5 w-5" />
           </a>
         </div>
       </div>

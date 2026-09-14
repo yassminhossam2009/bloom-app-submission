@@ -122,15 +122,77 @@ export async function getPersonalizedRecommendations(
   profile: UserProfile,
   opportunities: Opportunity[]
 ): Promise<RecommendationResponse> {
+  const userInterests = (profile.interests && profile.interests.length > 0) 
+    ? profile.interests 
+    : (profile.hobbies || []);
+  const userTypes = profile.desiredTypes || [];
+  const qualText = Array.isArray(profile.qualifications) 
+    ? profile.qualifications.join('. ') 
+    : (profile.qualifications || '');
+
+  // Intelligent local scoring algorithm so changes to qualifications/interests immediately alter recommendations
+  const scored = opportunities.map(opp => {
+    let score = 0;
+    // Match desired opportunity type
+    if (userTypes.length > 0 && userTypes.includes(opp.type)) {
+      score += 5;
+    }
+    // Match interests in tags, title, or summary
+    userInterests.forEach(interest => {
+      const lower = interest.toLowerCase();
+      if (opp.tags.some(t => t.toLowerCase().includes(lower))) score += 3;
+      if (opp.title.toLowerCase().includes(lower)) score += 3;
+      if (opp.summary.toLowerCase().includes(lower)) score += 2;
+    });
+    // Match qualifications text keywords
+    if (qualText) {
+      const keywords = qualText.toLowerCase().split(/\W+/).filter(w => w.length > 3);
+      keywords.forEach(kw => {
+        if (opp.title.toLowerCase().includes(kw)) score += 2;
+        if (opp.summary.toLowerCase().includes(kw)) score += 1.5;
+        if (opp.eligibility.toLowerCase().includes(kw)) score += 1.5;
+        if (opp.tags.some(t => t.toLowerCase().includes(kw))) score += 2;
+      });
+    }
+    // Location relevance
+    if (profile.location && opp.location.toLowerCase().includes(profile.location.toLowerCase())) {
+      score += 3;
+    }
+    return { opp, score };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  const fallbackRecommendedIds = scored.slice(0, 6).map(s => s.opp.id);
+  const fallbackExplanation = qualText.trim()
+    ? `Curated based on your background in ${userInterests.slice(0, 3).join(', ')} and your unique qualifications.`
+    : `Tailored for your interest in ${userInterests.slice(0, 3).join(', ') || 'personal growth'}.`;
+
   try {
     const ai = getAI();
     const response = await ai.models.generateContent({
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-2.5-flash',
       contents: `
-        Analyze the profile for ${profile.name} and the list of opportunities. 
-        Recommend the most relevant opportunity IDs.
-        Profile: Age ${profile.age}, Interests: ${profile.hobbies.join(', ')}.
-        Opportunities: ${JSON.stringify(opportunities.map(o => ({ id: o.id, title: o.title, summary: o.summary })))}
+        Analyze the candidate profile and select the most relevant opportunity IDs.
+        
+        Candidate Profile:
+        - Name: ${profile.name}
+        - Age: ${profile.age}
+        - Location: ${profile.location}
+        - Focus Interests: ${userInterests.join(', ')}
+        - Preferred Opportunity Types: ${userTypes.join(', ')}
+        - Qualifications & Experience Paragraph: "${qualText}"
+
+        Available Opportunities:
+        ${JSON.stringify(opportunities.map(o => ({ 
+          id: o.id, 
+          title: o.title, 
+          type: o.type, 
+          summary: o.summary,
+          location: o.location,
+          tags: o.tags 
+        })))}
+
+        Return the top 4-8 recommended opportunity IDs matching their qualifications and interests, and a 1-sentence explanation summarizing why these fit their background.
       `,
       config: {
         responseMimeType: "application/json",
@@ -144,21 +206,35 @@ export async function getPersonalizedRecommendations(
         }
       }
     });
-    return JSON.parse(response.text || '{}');
+
+    const parsed = JSON.parse(response.text || '{}');
+    if (parsed.recommendedIds && parsed.recommendedIds.length > 0) {
+      return parsed;
+    }
+    return { recommendedIds: fallbackRecommendedIds, explanation: fallbackExplanation };
   } catch (e) {
-    return { recommendedIds: opportunities.slice(0, 3).map(o => o.id), explanation: "Here are some top picks for you!" };
+    return { 
+      recommendedIds: fallbackRecommendedIds, 
+      explanation: fallbackExplanation 
+    };
   }
 }
 
 export async function getPersonalizedInsight(profile: UserProfile, opportunity: Opportunity): Promise<string> {
+  const userInterests = (profile.interests && profile.interests.length > 0) ? profile.interests : (profile.hobbies || []);
+  const qualText = Array.isArray(profile.qualifications) ? profile.qualifications.join('. ') : (profile.qualifications || '');
+
   try {
     const ai = getAI();
     const response = await ai.models.generateContent({
-      model: 'gemini-3-flash-preview',
-      contents: `Why is "${opportunity.title}" a good match for ${profile.name} who likes ${profile.hobbies.join(', ')}? Max 15 words.`,
+      model: 'gemini-2.5-flash',
+      contents: `Why is "${opportunity.title}" (${opportunity.type}) a great match for ${profile.name}? 
+      Their background: "${qualText}". 
+      Their interests: ${userInterests.join(', ')}. 
+      Max 15 words concise summary.`,
     });
-    return response.text?.trim() || "Matches your growth goals.";
+    return response.text?.trim() || "Matches your growth goals and background.";
   } catch (error) {
-    return "Great fit for your profile.";
+    return "Great fit for your skills and aspirations.";
   }
 }

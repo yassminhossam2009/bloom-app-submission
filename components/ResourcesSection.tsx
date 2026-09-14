@@ -1,52 +1,312 @@
 
-import React from 'react';
+import React, { useState } from 'react';
+import { Bookmark, Clock, ArrowRight, X, Sparkles, BookOpen } from 'lucide-react';
 
-const RESOURCES = [
-  { title: "Writing a Killer CV", category: "Career", color: "bg-emerald-50 text-emerald-600", readTime: "5 min" },
-  { title: "How to apply for Scholarships", category: "Education", color: "bg-violet-50 text-violet-600", readTime: "8 min" },
-  { title: "Personal Branding 101", category: "Growth", color: "bg-rose-50 text-rose-600", readTime: "4 min" },
-  { title: "Interview Tips for Interns", category: "Career", color: "bg-amber-50 text-amber-600", readTime: "6 min" },
-  { title: "Volunteering Abroad Guide", category: "Travel", color: "bg-sky-50 text-sky-600", readTime: "10 min" }
+export interface ResourceItem {
+  id: string;
+  title: string;
+  category: string;
+  color: string;
+  badgeBg: string;
+  badgeText: string;
+  readTime: string;
+  description: string;
+  fullContent: string[];
+  keyTips: string[];
+}
+
+export const RESOURCES_LIST: ResourceItem[] = [
+  { 
+    id: 'res-cv',
+    title: "Writing a Killer CV for Internships & Scholarships", 
+    category: "Career", 
+    color: "emerald",
+    badgeBg: "bg-emerald-50 dark:bg-emerald-950/40",
+    badgeText: "text-emerald-600 dark:text-emerald-400",
+    readTime: "5 min",
+    description: "Learn how to format, structure, and quantify your achievements to stand out to global recruiters.",
+    fullContent: [
+      "Keep it strictly to one page for early career and academic applications.",
+      "Use the X-Y-Z formula: Accomplished [X], as measured by [Y], by doing [Z].",
+      "Tailor your keywords directly from the opportunity or job description.",
+      "Highlight leadership roles, independent coding projects, research, and hackathons."
+    ],
+    keyTips: [
+      "Quantify results with real numbers and metrics.",
+      "Export as a clean PDF without fancy graphics that break ATS systems.",
+      "Double-check spelling and grammar before hitting submit."
+    ]
+  },
+  { 
+    id: 'res-scholarships',
+    title: "How to Win Competitive International Scholarships", 
+    category: "Education", 
+    color: "violet",
+    badgeBg: "bg-violet-50 dark:bg-violet-950/40",
+    badgeText: "text-violet-600 dark:text-violet-400",
+    readTime: "8 min",
+    description: "The definitive guide to writing personal essays, securing strong recommendation letters, and acing interviews.",
+    fullContent: [
+      "Start preparing 6 to 9 months before scholarship deadlines open.",
+      "Identify the specific scholarship mission: what type of change-makers are they seeking?",
+      "Craft a personal narrative that connects your past experiences with your future vision.",
+      "Ask mentors for recommendations early and provide them with a concise brag-sheet."
+    ],
+    keyTips: [
+      "Never submit a generic personal statement.",
+      "Focus on impact: what will you do for your community?",
+      "Demonstrate resilience in the face of setbacks."
+    ]
+  },
+  { 
+    id: 'res-branding',
+    title: "Personal Branding 101 for Young Innovators", 
+    category: "Growth", 
+    color: "rose",
+    badgeBg: "bg-rose-50 dark:bg-rose-950/40",
+    badgeText: "text-rose-600 dark:text-rose-400",
+    readTime: "4 min",
+    description: "Build an authentic online presence on LinkedIn and GitHub that attracts high-value opportunities.",
+    fullContent: [
+      "Write a clear headline stating what you do, who you help, and what you are curious about.",
+      "Document your learning journey publicly: share lessons from side projects and books.",
+      "Keep your GitHub pinned repositories well-documented with live demo links and clean READMEs."
+    ],
+    keyTips: [
+      "Consistency beats perfection: share once or twice a week.",
+      "Engage genuinely with peers and creators in your domain.",
+      "Add a professional, friendly profile picture and banner."
+    ]
+  },
+  { 
+    id: 'res-interview',
+    title: "Mastering Behavioral & Technical Interviews", 
+    category: "Career", 
+    color: "amber",
+    badgeBg: "bg-amber-50 dark:bg-amber-950/40",
+    badgeText: "text-amber-600 dark:text-amber-400",
+    readTime: "6 min",
+    description: "How to use the STAR method to answer challenging behavioral questions with poise and confidence.",
+    fullContent: [
+      "Structure every behavioral answer using STAR: Situation, Task, Action, Result.",
+      "Prepare 4-5 versatile stories covering conflict resolution, technical hurdles, and leadership.",
+      "Always ask 2-3 thoughtful questions at the end to show genuine curiosity."
+    ],
+    keyTips: [
+      "Speak 70% about your actions and outcomes.",
+      "Practice mock interviews out loud or record yourself.",
+      "Send a brief, polite thank-you email within 24 hours."
+    ]
+  },
+  { 
+    id: 'res-volunteering',
+    title: "Volunteering & Community Impact Playbook", 
+    category: "Impact", 
+    color: "sky",
+    badgeBg: "bg-sky-50 dark:bg-sky-950/40",
+    badgeText: "text-sky-600 dark:text-sky-400",
+    readTime: "7 min",
+    description: "Find meaningful local and remote NGO initiatives that match your passions and expand your leadership.",
+    fullContent: [
+      "Align volunteering with skills you want to strengthen (e.g., teaching, event planning, data analysis).",
+      "Look for student-led chapters of global organizations (UN Youth, Rotary, Red Cross).",
+      "Track your verified volunteer hours and request letters of recognition."
+    ],
+    keyTips: [
+      "Commit consistently for at least 3-6 months for lasting impact.",
+      "Take initiative to propose solutions to community problems.",
+      "Reflect regularly on what the experience has taught you."
+    ]
+  },
+  { 
+    id: 'res-cold-email',
+    title: "Cold Emailing Professors & Founders for Mentorship", 
+    category: "Networking", 
+    color: "indigo",
+    badgeBg: "bg-indigo-50 dark:bg-indigo-950/40",
+    badgeText: "text-indigo-600 dark:text-indigo-400",
+    readTime: "5 min",
+    description: "The 3-paragraph email framework that gets 60%+ response rates from busy leaders.",
+    fullContent: [
+      "Paragraph 1: Specific compliment on a recent paper, project, or podcast they produced.",
+      "Paragraph 2: One concise sentence introducing yourself and your relevant background.",
+      "Paragraph 3: Low-friction ask: 10-15 minute virtual coffee or advice on one specific question."
+    ],
+    keyTips: [
+      "Keep the total email under 120 words.",
+      "Never ask for a job in the first email.",
+      "Follow up politely once after 5 business days."
+    ]
+  }
 ];
 
-const ResourcesSection: React.FC<{ darkMode?: boolean }> = ({ darkMode }) => {
+interface ResourcesSectionProps {
+  darkMode?: boolean;
+  bookmarkedResourceIds?: string[];
+  onToggleBookmarkResource?: (id: string) => void;
+}
+
+const ResourcesSection: React.FC<ResourcesSectionProps> = ({ 
+  darkMode,
+  bookmarkedResourceIds = [],
+  onToggleBookmarkResource = (_id: string) => {}
+}) => {
+  const [selectedResource, setSelectedResource] = useState<ResourceItem | null>(null);
+
   return (
-    <div className="max-w-4xl mx-auto space-y-12 animate-in fade-in slide-in-from-bottom duration-500">
-      <div>
-        <h2 className={`text-4xl font-black ${darkMode ? 'text-white' : 'text-slate-800'} mb-2`}>Resources</h2>
-        <p className="text-slate-400 font-bold uppercase tracking-widest text-xs">Knowledge to nourish your growth</p>
+    <div className="max-w-5xl mx-auto space-y-10 animate-in fade-in slide-in-from-bottom duration-500">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h2 className={`text-4xl sm:text-5xl font-black ${darkMode ? 'text-white' : 'text-slate-900'} tracking-tight mb-2`}>
+            Resource Guides
+          </h2>
+          <p className="text-slate-400 font-bold uppercase tracking-widest text-xs">
+            Expert frameworks and strategies to win opportunities
+          </p>
+        </div>
+        <div className="text-xs font-bold text-slate-400 flex items-center gap-1.5">
+          <BookOpen className="w-4 h-4 text-violet-500" />
+          <span>{RESOURCES_LIST.length} Guides Available</span>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {RESOURCES.map((res, i) => (
-          <div 
-            key={i}
-            className={`${darkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-50'} p-8 rounded-[2.5rem] border shadow-sm hover:shadow-xl transition-all cursor-pointer group`}
-          >
-            <span className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest ${res.color} mb-6 inline-block`}>
-              {res.category}
-            </span>
-            <h3 className={`text-2xl font-black ${darkMode ? 'text-white' : 'text-slate-800'} mb-2 group-hover:text-violet-500 transition-colors`}>
-              {res.title}
-            </h3>
-            <div className="flex items-center gap-4 text-slate-400 font-bold text-xs mt-4">
-              <span>{res.readTime} read</span>
-              <span>•</span>
-              <span className="group-hover:translate-x-1 transition-transform inline-block">Read article →</span>
+        {RESOURCES_LIST.map((res) => {
+          const isSaved = bookmarkedResourceIds.includes(res.id);
+
+          return (
+            <div 
+              key={res.id}
+              onClick={() => setSelectedResource(res)}
+              className={`${darkMode ? 'bg-slate-800/90 border-slate-700 hover:border-violet-500/50' : 'bg-white border-slate-100 hover:border-violet-200'} p-7 rounded-[2.5rem] border shadow-sm hover:shadow-xl transition-all cursor-pointer group flex flex-col justify-between relative`}
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-4">
+                  <span className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest ${res.badgeBg} ${res.badgeText}`}>
+                    {res.category}
+                  </span>
+                  
+                  {/* Bookmark Button */}
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleBookmarkResource(res.id);
+                    }}
+                    aria-label={isSaved ? "Remove from saved" : "Save resource"}
+                    className={`p-2.5 rounded-2xl transition-all border ${
+                      isSaved 
+                      ? 'bg-amber-100 text-amber-600 border-amber-300 dark:bg-amber-950/40 dark:border-amber-700' 
+                      : 'text-slate-400 hover:text-amber-500 border-transparent hover:bg-slate-100 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    <Bookmark className={`h-5 w-5 ${isSaved ? 'fill-amber-500 text-amber-500' : ''}`} />
+                  </button>
+                </div>
+
+                <h3 className={`text-xl sm:text-2xl font-black ${darkMode ? 'text-white' : 'text-slate-800'} mb-3 group-hover:text-violet-500 transition-colors leading-tight`}>
+                  {res.title}
+                </h3>
+                
+                <p className={`text-xs sm:text-sm font-medium ${darkMode ? 'text-slate-300' : 'text-slate-500'} line-clamp-2 leading-relaxed mb-6`}>
+                  {res.description}
+                </p>
+              </div>
+
+              <div className={`pt-4 border-t ${darkMode ? 'border-slate-700/60' : 'border-slate-100'} flex items-center justify-between text-xs font-bold text-slate-400`}>
+                <div className="flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>{res.readTime} read</span>
+                </div>
+                <span className="text-violet-500 group-hover:translate-x-1 transition-transform flex items-center gap-1">
+                  Read Guide <ArrowRight className="w-3.5 h-3.5" />
+                </span>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
-      <div className={`p-10 rounded-[3rem] ${darkMode ? 'bg-violet-900/20' : 'bg-violet-50'} border-2 border-dashed border-violet-100 flex flex-col items-center text-center`}>
-        <div className="bg-white p-4 rounded-2xl shadow-sm mb-6">
-          <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8 text-violet-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-          </svg>
+      {/* Reader Modal */}
+      {selectedResource && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div 
+            className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm"
+            onClick={() => setSelectedResource(null)}
+          />
+          <div className={`${darkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-100 text-slate-900'} w-full max-w-2xl rounded-[2.5rem] shadow-2xl relative overflow-hidden flex flex-col max-h-[88vh] border p-6 sm:p-10 animate-in fade-in zoom-in duration-200 z-10`}>
+            <div className="flex items-center justify-between mb-6">
+              <span className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest ${selectedResource.badgeBg} ${selectedResource.badgeText}`}>
+                {selectedResource.category} • {selectedResource.readTime}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => onToggleBookmarkResource(selectedResource.id)}
+                  className={`p-2.5 rounded-2xl border transition-all ${
+                    bookmarkedResourceIds.includes(selectedResource.id)
+                    ? 'bg-amber-100 text-amber-600 border-amber-300 dark:bg-amber-950/40 dark:border-amber-700'
+                    : 'text-slate-400 hover:text-amber-500 border-slate-200 dark:border-slate-700'
+                  }`}
+                  aria-label="Save to bookmarks"
+                >
+                  <Bookmark className={`h-5 w-5 ${bookmarkedResourceIds.includes(selectedResource.id) ? 'fill-amber-500 text-amber-500' : ''}`} />
+                </button>
+                <button 
+                  onClick={() => setSelectedResource(null)}
+                  className={`p-2.5 rounded-2xl ${darkMode ? 'bg-slate-800 text-slate-400 hover:text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`}
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+
+            <h2 className="text-2xl sm:text-3xl font-black mb-4 leading-tight">
+              {selectedResource.title}
+            </h2>
+            <p className={`text-sm sm:text-base font-medium mb-6 ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+              {selectedResource.description}
+            </p>
+
+            <div className="overflow-y-auto space-y-6 pr-2">
+              <div className={`p-5 rounded-2xl ${darkMode ? 'bg-slate-800/80' : 'bg-slate-50'} border ${darkMode ? 'border-slate-700' : 'border-slate-200'}`}>
+                <h4 className="text-xs font-black uppercase tracking-wider text-violet-500 mb-3 flex items-center gap-2">
+                  <Sparkles className="w-4 h-4" /> Core Methodology
+                </h4>
+                <ul className="space-y-2.5 text-sm font-medium">
+                  {selectedResource.fullContent.map((point, idx) => (
+                    <li key={idx} className="flex items-start gap-2.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-violet-500 mt-2 shrink-0" />
+                      <span className={darkMode ? 'text-slate-200' : 'text-slate-700'}>{point}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className={`p-5 rounded-2xl ${darkMode ? 'bg-emerald-950/20 border-emerald-900/50' : 'bg-emerald-50/70 border-emerald-100'} border`}>
+                <h4 className="text-xs font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400 mb-3">
+                  Pro Tips For Success
+                </h4>
+                <ul className="space-y-2 text-sm font-medium">
+                  {selectedResource.keyTips.map((tip, idx) => (
+                    <li key={idx} className="flex items-start gap-2 text-emerald-800 dark:text-emerald-300">
+                      <span>✓</span>
+                      <span>{tip}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+
+            <div className="pt-6 mt-4 border-t flex justify-end">
+              <button
+                onClick={() => setSelectedResource(null)}
+                className="px-6 py-3 bg-violet-600 hover:bg-violet-700 text-white font-bold rounded-2xl text-sm transition-all"
+              >
+                Close Guide
+              </button>
+            </div>
+          </div>
         </div>
-        <h4 className={`text-xl font-black ${darkMode ? 'text-violet-300' : 'text-violet-800'} mb-2`}>More coming soon</h4>
-        <p className="text-slate-400 font-medium max-w-sm">Our AI is curating more articles specifically tailored to your interests.</p>
-      </div>
+      )}
     </div>
   );
 };
