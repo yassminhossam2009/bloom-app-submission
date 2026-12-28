@@ -1,9 +1,7 @@
 {
   "name": "Bloom Opportunities",
   "description": "A personalized platform for students and young adults to discover competitions, scholarships, internships, and volunteer programs tailored to their unique profiles.",
-  "requestFramePermissions": [
-    "geolocation"
-  ],
+  "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
   ]

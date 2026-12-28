@@ -11,6 +11,8 @@ export enum OpportunityType {
   MENTORSHIP = 'Mentorship'
 }
 
+export type AppLanguage = 'en' | 'ar';
+
 export interface UserProfile {
   name: string;
   age: number;
@@ -27,6 +29,7 @@ export interface UserProfile {
   theme: 'pastel-mix' | 'warm' | 'cool';
   darkMode: boolean;
   privacyMode: boolean;
+  language?: AppLanguage;
 }
 
 export interface Opportunity {

@@ -1,7 +1,7 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { UserProfile } from '../types';
-import { testConnection } from '../services/geminiService';
+import { checkServerGeminiStatus, testConnection } from '../services/geminiService';
 
 interface SettingsSectionProps {
   profile: UserProfile;
@@ -12,6 +12,11 @@ interface SettingsSectionProps {
 const SettingsSection: React.FC<SettingsSectionProps> = ({ profile, onUpdate, onReset }) => {
   const [testResult, setTestResult] = useState<string | null>(null);
   const [isTesting, setIsTesting] = useState(false);
+  const [hasApiKey, setHasApiKey] = useState(false);
+
+  useEffect(() => {
+    checkServerGeminiStatus().then(setHasApiKey);
+  }, []);
 
   const toggleSetting = (key: keyof UserProfile) => {
     onUpdate({ ...profile, [key]: !profile[key] });
@@ -22,10 +27,11 @@ const SettingsSection: React.FC<SettingsSectionProps> = ({ profile, onUpdate, on
     setTestResult(null);
     const result = await testConnection();
     setTestResult(result);
+    if (result.includes('Connected')) {
+      setHasApiKey(true);
+    }
     setIsTesting(false);
   };
-
-  const hasApiKey = process.env.API_KEY && process.env.API_KEY !== 'undefined' && process.env.API_KEY.length > 10;
 
   const SettingToggle = ({ 
     label, 
@@ -92,15 +98,15 @@ const SettingsSection: React.FC<SettingsSectionProps> = ({ profile, onUpdate, on
 
           {!hasApiKey ? (
             <div className="p-6 bg-violet-50 border-2 border-violet-100 rounded-3xl">
-              <p className="text-xs font-black text-violet-600 uppercase mb-2">Instructions</p>
+              <p className="text-xs font-black text-violet-600 uppercase mb-2">Setup</p>
               <p className="text-sm font-medium text-slate-600 leading-relaxed">
-                Add your key to your environment variables as <code className="bg-white px-1.5 rounded font-black border text-slate-800">API_KEY</code> to enable recommendations.
+                Check your attached API key in the <strong>Settings &gt; Secrets</strong> panel to enable AI recommendations.
               </p>
             </div>
           ) : (
             <div className="p-6 bg-emerald-50 border-2 border-emerald-100 rounded-3xl">
               <p className="text-xs font-black text-emerald-600 uppercase mb-1">Success!</p>
-              <p className="text-sm font-medium text-slate-600">Your key is detected and Bloom AI is ready to help you grow.</p>
+              <p className="text-sm font-medium text-slate-600">Your server-side API key is detected and Bloom AI is ready to help you grow.</p>
             </div>
           )}
         </section>

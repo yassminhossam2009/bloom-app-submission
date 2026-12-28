@@ -1,6 +1,8 @@
 
 import React, { useState } from 'react';
-import { Bookmark, Clock, ArrowRight, X, Sparkles, BookOpen } from 'lucide-react';
+import { Bookmark, Clock, ArrowRight, ArrowLeft, X, Sparkles, BookOpen } from 'lucide-react';
+import { AppLanguage } from '../types';
+import { getLocalizedResource, UI_TEXT } from '../i18n';
 
 export interface ResourceItem {
   id: string;
@@ -144,45 +146,54 @@ interface ResourcesSectionProps {
   darkMode?: boolean;
   bookmarkedResourceIds?: string[];
   onToggleBookmarkResource?: (id: string) => void;
+  language?: AppLanguage;
 }
 
 const ResourcesSection: React.FC<ResourcesSectionProps> = ({ 
   darkMode,
   bookmarkedResourceIds = [],
-  onToggleBookmarkResource = (_id: string) => {}
+  onToggleBookmarkResource = (_id: string) => {},
+  language = 'en' as AppLanguage
 }) => {
-  const [selectedResource, setSelectedResource] = useState<ResourceItem | null>(null);
+  const [selectedResourceId, setSelectedResourceId] = useState<string | null>(null);
+  const t = UI_TEXT[language].resources;
+  const isRTL = language === 'ar';
+
+  const localizedList = RESOURCES_LIST.map(res => getLocalizedResource(res, language));
+  const selectedResource = selectedResourceId
+    ? localizedList.find(r => r.id === selectedResourceId) || null
+    : null;
 
   return (
     <div className="max-w-5xl mx-auto space-y-10 animate-in fade-in slide-in-from-bottom duration-500">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h2 className={`text-4xl sm:text-5xl font-black ${darkMode ? 'text-white' : 'text-slate-900'} tracking-tight mb-2`}>
-            Resource Guides
+            {t.title}
           </h2>
-          <p className="text-slate-400 font-bold uppercase tracking-widest text-xs">
-            Expert frameworks and strategies to win opportunities
+          <p className={`text-slate-400 font-bold ${isRTL ? '' : 'uppercase tracking-widest'} text-xs`}>
+            {t.subtitle}
           </p>
         </div>
         <div className="text-xs font-bold text-slate-400 flex items-center gap-1.5">
           <BookOpen className="w-4 h-4 text-violet-500" />
-          <span>{RESOURCES_LIST.length} Guides Available</span>
+          <span>{RESOURCES_LIST.length} {t.guidesAvailable}</span>
         </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {RESOURCES_LIST.map((res) => {
+        {localizedList.map((res) => {
           const isSaved = bookmarkedResourceIds.includes(res.id);
 
           return (
             <div 
               key={res.id}
-              onClick={() => setSelectedResource(res)}
+              onClick={() => setSelectedResourceId(res.id)}
               className={`${darkMode ? 'bg-slate-800/90 border-slate-700 hover:border-violet-500/50' : 'bg-white border-slate-100 hover:border-violet-200'} p-7 rounded-[2.5rem] border shadow-sm hover:shadow-xl transition-all cursor-pointer group flex flex-col justify-between relative`}
             >
               <div>
                 <div className="flex items-center justify-between gap-2 mb-4">
-                  <span className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest ${res.badgeBg} ${res.badgeText}`}>
+                  <span className={`px-4 py-1.5 rounded-full text-[10px] font-black ${isRTL ? '' : 'uppercase tracking-widest'} ${res.badgeBg} ${res.badgeText}`}>
                     {res.category}
                   </span>
                   
@@ -192,8 +203,8 @@ const ResourcesSection: React.FC<ResourcesSectionProps> = ({
                       e.stopPropagation();
                       onToggleBookmarkResource(res.id);
                     }}
-                    aria-label={isSaved ? "Remove from saved" : "Save resource"}
-                    className={`p-2.5 rounded-2xl transition-all border ${
+                    aria-label={isSaved ? t.removeResource : t.saveResource}
+                    className={`p-2.5 rounded-2xl transition-all border cursor-pointer ${
                       isSaved 
                       ? 'bg-amber-100 text-amber-600 border-amber-300 dark:bg-amber-950/40 dark:border-amber-700' 
                       : 'text-slate-400 hover:text-amber-500 border-transparent hover:bg-slate-100 dark:hover:bg-slate-700'
@@ -215,10 +226,10 @@ const ResourcesSection: React.FC<ResourcesSectionProps> = ({
               <div className={`pt-4 border-t ${darkMode ? 'border-slate-700/60' : 'border-slate-100'} flex items-center justify-between text-xs font-bold text-slate-400`}>
                 <div className="flex items-center gap-1.5">
                   <Clock className="w-3.5 h-3.5" />
-                  <span>{res.readTime} read</span>
+                  <span>{res.readTime} {t.readSuffix}</span>
                 </div>
-                <span className="text-violet-500 group-hover:translate-x-1 transition-transform flex items-center gap-1">
-                  Read Guide <ArrowRight className="w-3.5 h-3.5" />
+                <span className={`text-violet-500 ${isRTL ? 'group-hover:-translate-x-1' : 'group-hover:translate-x-1'} transition-transform flex items-center gap-1`}>
+                  {t.readGuide} {isRTL ? <ArrowLeft className="w-3.5 h-3.5" /> : <ArrowRight className="w-3.5 h-3.5" />}
                 </span>
               </div>
             </div>
@@ -228,31 +239,31 @@ const ResourcesSection: React.FC<ResourcesSectionProps> = ({
 
       {/* Reader Modal */}
       {selectedResource && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" dir={isRTL ? 'rtl' : 'ltr'}>
           <div 
             className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm"
-            onClick={() => setSelectedResource(null)}
+            onClick={() => setSelectedResourceId(null)}
           />
           <div className={`${darkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-100 text-slate-900'} w-full max-w-2xl rounded-[2.5rem] shadow-2xl relative overflow-hidden flex flex-col max-h-[88vh] border p-6 sm:p-10 animate-in fade-in zoom-in duration-200 z-10`}>
             <div className="flex items-center justify-between mb-6">
-              <span className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest ${selectedResource.badgeBg} ${selectedResource.badgeText}`}>
+              <span className={`px-4 py-1.5 rounded-full text-[10px] font-black ${isRTL ? '' : 'uppercase tracking-widest'} ${selectedResource.badgeBg} ${selectedResource.badgeText}`}>
                 {selectedResource.category} • {selectedResource.readTime}
               </span>
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => onToggleBookmarkResource(selectedResource.id)}
-                  className={`p-2.5 rounded-2xl border transition-all ${
+                  className={`p-2.5 rounded-2xl border transition-all cursor-pointer ${
                     bookmarkedResourceIds.includes(selectedResource.id)
                     ? 'bg-amber-100 text-amber-600 border-amber-300 dark:bg-amber-950/40 dark:border-amber-700'
                     : 'text-slate-400 hover:text-amber-500 border-slate-200 dark:border-slate-700'
                   }`}
-                  aria-label="Save to bookmarks"
+                  aria-label={t.saveToBookmarks}
                 >
                   <Bookmark className={`h-5 w-5 ${bookmarkedResourceIds.includes(selectedResource.id) ? 'fill-amber-500 text-amber-500' : ''}`} />
                 </button>
                 <button 
-                  onClick={() => setSelectedResource(null)}
-                  className={`p-2.5 rounded-2xl ${darkMode ? 'bg-slate-800 text-slate-400 hover:text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`}
+                  onClick={() => setSelectedResourceId(null)}
+                  className={`p-2.5 rounded-2xl cursor-pointer ${darkMode ? 'bg-slate-800 text-slate-400 hover:text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`}
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -266,10 +277,10 @@ const ResourcesSection: React.FC<ResourcesSectionProps> = ({
               {selectedResource.description}
             </p>
 
-            <div className="overflow-y-auto space-y-6 pr-2">
+            <div className={`overflow-y-auto space-y-6 ${isRTL ? 'pl-2' : 'pr-2'}`}>
               <div className={`p-5 rounded-2xl ${darkMode ? 'bg-slate-800/80' : 'bg-slate-50'} border ${darkMode ? 'border-slate-700' : 'border-slate-200'}`}>
-                <h4 className="text-xs font-black uppercase tracking-wider text-violet-500 mb-3 flex items-center gap-2">
-                  <Sparkles className="w-4 h-4" /> Core Methodology
+                <h4 className={`text-xs font-black ${isRTL ? '' : 'uppercase tracking-wider'} text-violet-500 mb-3 flex items-center gap-2`}>
+                  <Sparkles className="w-4 h-4" /> {t.coreMethodology}
                 </h4>
                 <ul className="space-y-2.5 text-sm font-medium">
                   {selectedResource.fullContent.map((point, idx) => (
@@ -282,8 +293,8 @@ const ResourcesSection: React.FC<ResourcesSectionProps> = ({
               </div>
 
               <div className={`p-5 rounded-2xl ${darkMode ? 'bg-emerald-950/20 border-emerald-900/50' : 'bg-emerald-50/70 border-emerald-100'} border`}>
-                <h4 className="text-xs font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400 mb-3">
-                  Pro Tips For Success
+                <h4 className={`text-xs font-black ${isRTL ? '' : 'uppercase tracking-wider'} text-emerald-600 dark:text-emerald-400 mb-3`}>
+                  {t.proTips}
                 </h4>
                 <ul className="space-y-2 text-sm font-medium">
                   {selectedResource.keyTips.map((tip, idx) => (
@@ -298,10 +309,10 @@ const ResourcesSection: React.FC<ResourcesSectionProps> = ({
 
             <div className="pt-6 mt-4 border-t flex justify-end">
               <button
-                onClick={() => setSelectedResource(null)}
-                className="px-6 py-3 bg-violet-600 hover:bg-violet-700 text-white font-bold rounded-2xl text-sm transition-all"
+                onClick={() => setSelectedResourceId(null)}
+                className="px-6 py-3 bg-violet-600 hover:bg-violet-700 text-white font-bold rounded-2xl text-sm transition-all cursor-pointer"
               >
-                Close Guide
+                {t.closeGuide}
               </button>
             </div>
           </div>
@@ -312,3 +323,4 @@ const ResourcesSection: React.FC<ResourcesSectionProps> = ({
 };
 
 export default ResourcesSection;
+

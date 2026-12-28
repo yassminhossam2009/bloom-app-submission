@@ -1,18 +1,31 @@
 
 import React, { useState } from 'react';
-import { Navigation, Plus, Check, Sparkles, User, CheckCircle2 } from 'lucide-react';
-import { UserProfile, OpportunityType } from '../types';
+import { Plus, Check, Sparkles, User, CheckCircle2, Globe } from 'lucide-react';
+import { AppLanguage, UserProfile, OpportunityType } from '../types';
 import { INTERESTS_LIST } from '../constants';
+import { translateInterest, translateOpportunityType, UI_TEXT } from '../i18n';
 
 interface ProfileSectionProps {
   profile: UserProfile;
   onSave: (profile: UserProfile) => void;
   darkMode?: boolean;
+  language: AppLanguage;
+  onLanguageChange: (lang: AppLanguage) => void;
 }
 
 const OPPORTUNITY_TYPES = Object.values(OpportunityType);
 
-const ProfileSection: React.FC<ProfileSectionProps> = ({ profile, onSave, darkMode }) => {
+const ProfileSection: React.FC<ProfileSectionProps> = ({
+  profile,
+  onSave,
+  darkMode,
+  language,
+  onLanguageChange
+}) => {
+  const t = UI_TEXT[language].profile;
+  const gt = UI_TEXT[language];
+  const isRTL = language === 'ar';
+
   const [editedProfile, setEditedProfile] = useState<UserProfile>(profile);
   
   // Format qualifications as a coherent paragraph
@@ -22,8 +35,6 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ profile, onSave, darkMo
   const [qualificationsText, setQualificationsText] = useState<string>(initialQualText);
   
   const [customInterest, setCustomInterest] = useState('');
-  const [locating, setLocating] = useState(false);
-  const [locationStatus, setLocationStatus] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
   // Combine default interests with any user-custom interests
@@ -33,54 +44,6 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ profile, onSave, darkMo
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
     setEditedProfile(prev => ({ ...prev, [name]: value }));
-  };
-
-  const handleDetectLocation = () => {
-    if (!navigator.geolocation) {
-      setLocationStatus("Geolocation is not supported by your browser");
-      return;
-    }
-    setLocating(true);
-    setLocationStatus(null);
-
-    navigator.geolocation.getCurrentPosition(
-      async (position) => {
-        try {
-          const { latitude, longitude } = position.coords;
-          const res = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=10`
-          );
-          if (res.ok) {
-            const data = await res.json();
-            const city = data.address?.city || data.address?.town || data.address?.county || data.address?.state;
-            const country = data.address?.country;
-            const detected = city && country 
-              ? `${city}, ${country}` 
-              : data.display_name?.split(',').slice(0, 2).join(',') || `${latitude.toFixed(2)}, ${longitude.toFixed(2)}`;
-            setEditedProfile(prev => ({ ...prev, location: detected }));
-            setLocationStatus("Location updated successfully!");
-          } else {
-            setEditedProfile(prev => ({ ...prev, location: `${latitude.toFixed(2)}, ${longitude.toFixed(2)}` }));
-            setLocationStatus("Coordinates detected");
-          }
-        } catch (err) {
-          setEditedProfile(prev => ({ 
-            ...prev, 
-            location: `${position.coords.latitude.toFixed(2)}, ${position.coords.longitude.toFixed(2)}` 
-          }));
-          setLocationStatus("Coordinates detected");
-        } finally {
-          setLocating(false);
-          setTimeout(() => setLocationStatus(null), 4000);
-        }
-      },
-      (error) => {
-        setLocating(false);
-        setLocationStatus("Could not detect location. Please type manually.");
-        setTimeout(() => setLocationStatus(null), 4000);
-      },
-      { timeout: 10000 }
-    );
   };
 
   const toggleInterest = (interest: string) => {
@@ -130,6 +93,7 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ profile, onSave, darkMo
   const handleSave = () => {
     const finalProfile: UserProfile = {
       ...editedProfile,
+      language,
       qualifications: qualificationsText.trim() ? [qualificationsText.trim()] : []
     };
     onSave(finalProfile);
@@ -150,81 +114,100 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ profile, onSave, darkMo
           <User className="h-10 w-10 sm:h-12 sm:w-12" />
         </div>
         <h2 className={`text-3xl sm:text-4xl font-black ${titleColor} mb-2`}>
-          Your Bloom Profile
+          {t.title}
         </h2>
         <p className="text-slate-400 font-medium text-xs sm:text-sm max-w-md">
-          Personalize your information, target interests, and qualifications so our AI can curate matching opportunities for you.
+          {t.subtitle}
         </p>
+      </div>
+
+      {/* App Language Selector */}
+      <div className={`mb-8 p-5 rounded-3xl border ${darkMode ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50/80 border-slate-200/80'} flex flex-col sm:flex-row sm:items-center justify-between gap-4`}>
+        <div className="flex items-start gap-3">
+          <div className={`p-2.5 rounded-2xl ${darkMode ? 'bg-violet-950/60 text-violet-400' : 'bg-violet-100 text-violet-600'} shrink-0`}>
+            <Globe className="w-5 h-5" />
+          </div>
+          <div>
+            <p className={`text-sm font-black ${labelColor}`}>{gt.languageSettingTitle}</p>
+            <p className="text-xs text-slate-400 font-medium mt-0.5">{gt.languageSettingDesc}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => onLanguageChange('en')}
+            className={`px-4 py-2 rounded-2xl text-xs font-black border transition-all cursor-pointer ${
+              language === 'en'
+                ? 'bg-violet-600 text-white border-violet-600 shadow-sm'
+                : `${darkMode ? 'bg-slate-900 text-slate-300 border-slate-700 hover:border-violet-400' : 'bg-white text-slate-700 border-slate-200 hover:border-violet-300'}`
+            }`}
+          >
+            {gt.langEnglish}
+          </button>
+          <button
+            type="button"
+            onClick={() => onLanguageChange('ar')}
+            className={`px-4 py-2 rounded-2xl text-xs font-black border transition-all cursor-pointer ${
+              language === 'ar'
+                ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                : `${darkMode ? 'bg-slate-900 text-slate-300 border-slate-700 hover:border-emerald-400' : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-300'}`
+            }`}
+          >
+            {gt.langArabic}
+          </button>
+        </div>
       </div>
       
       {/* Core Demographics: Name, Age, Location */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
         <div className="space-y-2">
-          <label className={`text-sm font-bold ${labelColor} ml-1`}>Full Name</label>
+          <label className={`text-sm font-bold ${labelColor} ${isRTL ? 'mr-1' : 'ml-1'}`}>{t.fullName}</label>
           <input 
             name="name"
             value={editedProfile.name}
             onChange={handleChange}
             className={`w-full px-5 py-3.5 rounded-2xl ${inputBg} focus:ring-2 focus:ring-violet-400 focus:bg-transparent outline-none transition-all font-semibold text-sm`}
-            placeholder="e.g. Alex Rivera"
+            placeholder={t.fullNamePlaceholder}
           />
         </div>
 
         <div className="space-y-2">
-          <label className={`text-sm font-bold ${labelColor} ml-1`}>Age</label>
+          <label className={`text-sm font-bold ${labelColor} ${isRTL ? 'mr-1' : 'ml-1'}`}>{t.age}</label>
           <input 
             type="number"
             name="age"
             value={editedProfile.age}
             onChange={handleChange}
             className={`w-full px-5 py-3.5 rounded-2xl ${inputBg} focus:ring-2 focus:ring-violet-400 focus:bg-transparent outline-none transition-all font-semibold text-sm`}
-            placeholder="e.g. 19"
+            placeholder={t.agePlaceholder}
           />
         </div>
 
-        {/* Location with Professional Track Current Location Button */}
+        {/* Location (Manual entry only) */}
         <div className="space-y-2 md:col-span-2">
-          <div className="flex items-center justify-between">
-            <label className={`text-sm font-bold ${labelColor} ml-1`}>Location</label>
-            <button
-              type="button"
-              onClick={handleDetectLocation}
-              disabled={locating}
-              className="text-xs font-bold text-violet-600 dark:text-violet-400 hover:text-violet-700 dark:hover:text-violet-300 flex items-center gap-1.5 transition-colors disabled:opacity-50 py-1 px-2 rounded-lg hover:bg-violet-50 dark:hover:bg-violet-950/40 cursor-pointer"
-            >
-              <Navigation className={`w-3.5 h-3.5 ${locating ? 'animate-spin text-violet-500' : ''}`} />
-              <span>{locating ? 'Detecting current location...' : 'Auto-detect current location'}</span>
-            </button>
-          </div>
-
+          <label className={`text-sm font-bold ${labelColor} ${isRTL ? 'mr-1' : 'ml-1'}`}>{t.location}</label>
           <input 
             name="location"
             value={editedProfile.location}
             onChange={handleChange}
             className={`w-full px-5 py-3.5 rounded-2xl ${inputBg} focus:ring-2 focus:ring-violet-400 focus:bg-transparent outline-none transition-all font-semibold text-sm`}
-            placeholder="e.g. San Francisco, CA or London, UK"
+            placeholder={t.locationPlaceholder}
           />
-
-          {locationStatus && (
-            <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 ml-1 flex items-center gap-1">
-              <Check className="w-3.5 h-3.5" /> {locationStatus}
-            </p>
-          )}
         </div>
       </div>
 
-      {/* Selectable Interests (Small Round Buttons with Selection Color State) */}
+      {/* Selectable Interests */}
       <div className="space-y-3 mb-8">
         <div className="flex items-center justify-between">
-          <label className={`text-sm font-bold ${labelColor} ml-1`}>
-            Your Interests
+          <label className={`text-sm font-bold ${labelColor} ${isRTL ? 'mr-1' : 'ml-1'}`}>
+            {t.interestsLabel}
           </label>
           <span className="text-xs text-slate-400 font-bold">
-            {(editedProfile.interests || editedProfile.hobbies || []).length} selected
+            {(editedProfile.interests || editedProfile.hobbies || []).length} {t.selectedCount}
           </span>
         </div>
-        <p className="text-xs text-slate-400 ml-1">
-          Tap any button to select or deselect. Selected interests change color to highlight your focus areas.
+        <p className={`text-xs text-slate-400 ${isRTL ? 'mr-1' : 'ml-1'}`}>
+          {t.interestsDesc}
         </p>
 
         <div className="flex flex-wrap gap-2 pt-1">
@@ -242,7 +225,7 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ profile, onSave, darkMo
                 }`}
               >
                 {isPicked && <Check className="w-3 h-3 stroke-[3]" />}
-                <span>{interest}</span>
+                <span>{translateInterest(interest, language)}</span>
               </button>
             );
           })}
@@ -254,31 +237,31 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ profile, onSave, darkMo
             type="text"
             value={customInterest}
             onChange={(e) => setCustomInterest(e.target.value)}
-            placeholder="Add other interest..."
+            placeholder={t.addOtherInterest}
             className={`flex-grow px-4 py-2 rounded-full text-xs font-medium ${inputBg} outline-none border focus:border-violet-400`}
           />
           <button
             type="submit"
             disabled={!customInterest.trim()}
-            className="px-4 py-2 bg-violet-600 hover:bg-violet-700 disabled:opacity-40 text-white rounded-full text-xs font-bold transition-colors flex items-center gap-1"
+            className="px-4 py-2 bg-violet-600 hover:bg-violet-700 disabled:opacity-40 text-white rounded-full text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" /> Add
+            <Plus className="w-3.5 h-3.5" /> {t.addBtn}
           </button>
         </form>
       </div>
 
-      {/* Selectable Opportunity Types (Small Round Buttons with Selection Color State) */}
+      {/* Selectable Opportunity Types */}
       <div className="space-y-3 mb-8">
         <div className="flex items-center justify-between">
-          <label className={`text-sm font-bold ${labelColor} ml-1`}>
-            Target Opportunity Types
+          <label className={`text-sm font-bold ${labelColor} ${isRTL ? 'mr-1' : 'ml-1'}`}>
+            {t.oppTypesLabel}
           </label>
           <span className="text-xs text-slate-400 font-bold">
-            {(editedProfile.desiredTypes || []).length} selected
+            {(editedProfile.desiredTypes || []).length} {t.selectedCount}
           </span>
         </div>
-        <p className="text-xs text-slate-400 ml-1">
-          Pick which categories of opportunities you want prioritized in your recommendations.
+        <p className={`text-xs text-slate-400 ${isRTL ? 'mr-1' : 'ml-1'}`}>
+          {t.oppTypesDesc}
         </p>
 
         <div className="flex flex-wrap gap-2 pt-1">
@@ -296,7 +279,7 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ profile, onSave, darkMo
                 }`}
               >
                 {isPicked && <Check className="w-3 h-3 stroke-[3]" />}
-                <span>{type}</span>
+                <span>{translateOpportunityType(type, language)}</span>
               </button>
             );
           })}
@@ -306,15 +289,15 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ profile, onSave, darkMo
       {/* Qualifications (Manual Entry Paragraph Box - AI Analyzed) */}
       <div className="space-y-3 mb-10">
         <div className="flex items-center justify-between">
-          <label className={`text-sm font-bold ${labelColor} ml-1`}>
-            Qualifications & Background
+          <label className={`text-sm font-bold ${labelColor} ${isRTL ? 'mr-1' : 'ml-1'}`}>
+            {t.qualificationsLabel}
           </label>
-          <span className="text-[10px] font-black uppercase tracking-wider text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-950/50 px-2.5 py-1 rounded-full border border-violet-200 dark:border-violet-800 flex items-center gap-1">
-            <Sparkles className="w-3 h-3" /> AI Analyzed
+          <span className={`text-[10px] font-black ${isRTL ? '' : 'uppercase tracking-wider'} text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-950/50 px-2.5 py-1 rounded-full border border-violet-200 dark:border-violet-800 flex items-center gap-1`}>
+            <Sparkles className="w-3 h-3" /> {t.aiAnalyzed}
           </span>
         </div>
-        <p className="text-xs text-slate-400 ml-1">
-          Type a descriptive paragraph of your academic background, certifications, technical skills, and past accomplishments. Our AI reads this to directly match your "For You" opportunities.
+        <p className={`text-xs text-slate-400 ${isRTL ? 'mr-1' : 'ml-1'}`}>
+          {t.qualificationsDesc}
         </p>
 
         <textarea 
@@ -322,11 +305,11 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ profile, onSave, darkMo
           onChange={(e) => setQualificationsText(e.target.value)}
           rows={5}
           className={`w-full px-5 py-4 rounded-2xl ${inputBg} focus:ring-2 focus:ring-violet-400 focus:bg-transparent outline-none transition-all font-medium text-sm leading-relaxed`}
-          placeholder="e.g. Second-year student studying Computer Science and Cognitive Science. Experience with React, Python, and statistical modeling. Awarded top 3 in Regional High School Hackathon 2024, CPR certified, and actively volunteering as an academic tutor in local youth programs..."
+          placeholder={t.qualificationsPlaceholder}
         />
       </div>
 
-      {/* Save Button: "Update My Profile" */}
+      {/* Save Button */}
       <button 
         type="button"
         onClick={handleSave}
@@ -335,10 +318,10 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ profile, onSave, darkMo
         {saveSuccess ? (
           <>
             <CheckCircle2 className="w-5 h-5 text-emerald-300" />
-            <span>Profile Updated Successfully!</span>
+            <span>{t.saveSuccess}</span>
           </>
         ) : (
-          <span>Update My Profile</span>
+          <span>{t.saveBtn}</span>
         )}
       </button>
     </div>
@@ -346,3 +329,4 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ profile, onSave, darkMo
 };
 
 export default ProfileSection;
+

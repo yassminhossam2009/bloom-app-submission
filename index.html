@@ -16,7 +16,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@300;400;500;600;700&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=Outfit:wght@300;400;500;600;700&family=Quicksand:wght@300;400;500;600;700&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
     <style>
         body {
             font-family: 'Outfit', sans-serif;
@@ -24,6 +24,23 @@
         }
         h1, h2, h3, h4, h5, h6 {
             font-family: 'Quicksand', sans-serif;
+        }
+        html[lang="ar"] body,
+        html[dir="rtl"] body {
+            font-family: 'Cairo', 'Tajawal', sans-serif;
+        }
+        html[lang="ar"] h1, html[lang="ar"] h2, html[lang="ar"] h3,
+        html[lang="ar"] h4, html[lang="ar"] h5, html[lang="ar"] h6,
+        html[dir="rtl"] h1, html[dir="rtl"] h2, html[dir="rtl"] h3,
+        html[dir="rtl"] h4, html[dir="rtl"] h5, html[dir="rtl"] h6 {
+            font-family: 'Cairo', 'Tajawal', sans-serif;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
         }
     </style>
 </head>

@@ -1,160 +1,346 @@
+import { AppLanguage, UserProfile, Opportunity, RecommendationResponse } from "../types";
+import { localizeOpportunityFallback } from "../i18n";
 
-import { GoogleGenAI, Type } from "@google/genai";
-import { UserProfile, Opportunity, RecommendationResponse, OpportunityType } from "../types";
+const AR_CACHE_KEY = 'bloom_ar_opp_cache_v1';
+const AR_DETAIL_CACHE_KEY = 'bloom_ar_opp_detail_v2';
 
-let aiInstance: GoogleGenAI | null = null;
-
-function getAI(): GoogleGenAI {
-  if (!aiInstance) {
-    const key = (typeof process !== 'undefined' && process.env) 
-      ? (process.env.API_KEY || process.env.GEMINI_API_KEY) 
-      : undefined;
-    if (!key) {
-      throw new Error("API key is missing. Please set a valid Gemini API Key in the settings.");
-    }
-    aiInstance = new GoogleGenAI({ apiKey: key });
+function readJsonCache<T>(key: string): Record<string, T> {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as Record<string, T>) : {};
+  } catch {
+    return {};
   }
-  return aiInstance;
+}
+
+function writeJsonCache<T>(key: string, cache: Record<string, T>, maxEntries: number) {
+  try {
+    const entries = Object.entries(cache);
+    const trimmed = entries.length > maxEntries ? Object.fromEntries(entries.slice(-maxEntries)) : cache;
+    localStorage.setItem(key, JSON.stringify(trimmed));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function getArabicOpportunityCache(): Record<string, Opportunity> {
+  const preview = readJsonCache<Opportunity>(AR_CACHE_KEY);
+  const detail = readJsonCache<Opportunity>(AR_DETAIL_CACHE_KEY);
+  return { ...preview, ...detail };
+}
+
+export function getArabicDetailTranslatedIds(): Set<string> {
+  return new Set(Object.keys(readJsonCache<Opportunity>(AR_DETAIL_CACHE_KEY)));
+}
+
+function saveArabicOpportunityCache(cache: Record<string, Opportunity>) {
+  writeJsonCache(AR_CACHE_KEY, cache, 800);
+}
+
+function saveArabicDetailCache(cache: Record<string, Opportunity>) {
+  writeJsonCache(AR_DETAIL_CACHE_KEY, cache, 300);
+}
+
+/**
+ * Checks if a string already contains predominantly Arabic script.
+ */
+export function isMostlyArabic(text: string): boolean {
+  if (!text) return false;
+  const arabicChars = (text.match(/[\u0600-\u06FF]/g) || []).length;
+  const latinChars = (text.match(/[A-Za-z]/g) || []).length;
+  return arabicChars > 0 && arabicChars >= latinChars * 0.5;
+}
+
+/**
+ * Checks whether the server has Gemini configured.
+ */
+export async function checkServerGeminiStatus(): Promise<boolean> {
+  try {
+    const response = await fetch('/api/gemini/status');
+    if (!response.ok) return false;
+    const data = await response.json();
+    return Boolean(data?.configured);
+  } catch {
+    return false;
+  }
+}
+
+export interface PreviewTranslationResult {
+  translatedMap: Record<string, Opportunity>;
+  rateLimited: boolean;
+  succeededIds: string[];
+}
+
+/**
+ * Fast card-preview translation: translates ONLY title + a short 1-line summary snippet.
+ * Metadata (type, location, deadline, tags) is localized immediately via dictionary fallback.
+ */
+export async function translateOpportunitiesPreview(
+  opportunities: Opportunity[],
+  onBatchTranslated?: (translatedMap: Record<string, Opportunity>) => void
+): Promise<PreviewTranslationResult> {
+  const previewCache = readJsonCache<Opportunity>(AR_CACHE_KEY);
+  const detailCache = readJsonCache<Opportunity>(AR_DETAIL_CACHE_KEY);
+  const mergedCache: Record<string, Opportunity> = { ...previewCache, ...detailCache };
+
+  const toTranslate = opportunities.filter(
+    (opp) => !mergedCache[opp.id] && !isMostlyArabic(opp.title)
+  );
+
+  if (toTranslate.length === 0) {
+    return { translatedMap: mergedCache, rateLimited: false, succeededIds: [] };
+  }
+
+  const batchSize = 12;
+  const updatedPreviewCache: Record<string, Opportunity> = { ...previewCache };
+  const succeededIds: string[] = [];
+  let rateLimited = false;
+
+  for (let i = 0; i < toTranslate.length; i += batchSize) {
+    const batch = toTranslate.slice(i, i + batchSize);
+    const payload = batch.map((opp) => ({
+      id: opp.id,
+      title: opp.title,
+      summary: opp.summary,
+    }));
+
+    try {
+      const response = await fetch('/api/gemini/translate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'preview', opportunities: payload }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+      const translatedItems = Array.isArray(data?.translated) ? data.translated : [];
+      if (translatedItems.length > 0) {
+        const batchById = new Map(batch.map((o) => [o.id, o]));
+        const freshChunk: Record<string, Opportunity> = {};
+        for (const item of translatedItems) {
+          const original = batchById.get(item.id);
+          if (!original) continue;
+          const fallback = localizeOpportunityFallback(original);
+          const localized: Opportunity = {
+            ...fallback,
+            title: item.title || fallback.title,
+            summary: item.summary || fallback.summary,
+          };
+          updatedPreviewCache[item.id] = localized;
+          mergedCache[item.id] = localized;
+          freshChunk[item.id] = localized;
+          succeededIds.push(item.id);
+        }
+        saveArabicOpportunityCache(updatedPreviewCache);
+        if (onBatchTranslated && Object.keys(freshChunk).length > 0) {
+          onBatchTranslated(freshChunk);
+        }
+      }
+
+      if (!response.ok) {
+        console.warn('Arabic preview translation failed with status:', response.status);
+        if (response.status === 429) {
+          rateLimited = true;
+          break;
+        }
+        if (response.status === 503) {
+          break;
+        }
+      }
+    } catch (error) {
+      console.warn('Arabic preview translation failed, using fallback metadata:', error);
+    }
+  }
+
+  return { translatedMap: mergedCache, rateLimited, succeededIds };
+}
+
+/**
+ * Full-detail translation triggered when a user opens an opportunity card in Arabic.
+ * Translates full summary, eligibility, deadline, location, and tags and caches permanently.
+ */
+export async function translateOpportunityDetail(
+  opportunity: Opportunity
+): Promise<Opportunity | null> {
+  const detailCache = readJsonCache<Opportunity>(AR_DETAIL_CACHE_KEY);
+  if (detailCache[opportunity.id]) {
+    return detailCache[opportunity.id];
+  }
+  if (isMostlyArabic(opportunity.title) && isMostlyArabic(opportunity.summary)) {
+    return opportunity;
+  }
+
+  try {
+    const response = await fetch('/api/gemini/translate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: 'detail',
+        opportunities: [
+          {
+            id: opportunity.id,
+            title: opportunity.title,
+            summary: opportunity.summary,
+            eligibility: opportunity.eligibility,
+            deadline: opportunity.deadline,
+            location: opportunity.location,
+            tags: opportunity.tags || [],
+          },
+        ],
+      }),
+    });
+
+    if (!response.ok) {
+      return null;
+    }
+
+    const data = await response.json();
+    const item = Array.isArray(data?.translated) ? data.translated[0] : null;
+    if (!item || typeof item !== 'object') {
+      return null;
+    }
+
+    const fallback = localizeOpportunityFallback(opportunity);
+    const fullLocalized: Opportunity = {
+      ...fallback,
+      title: item.title || fallback.title,
+      summary: item.summary || fallback.summary,
+      eligibility: item.eligibility || fallback.eligibility,
+      deadline: item.deadline || fallback.deadline,
+      location: item.location || fallback.location,
+      tags: Array.isArray(item.tags) && item.tags.length > 0 ? item.tags : fallback.tags,
+    };
+
+    const nextDetail = { ...detailCache, [opportunity.id]: fullLocalized };
+    saveArabicDetailCache(nextDetail);
+
+    const nextPreview = { ...readJsonCache<Opportunity>(AR_CACHE_KEY), [opportunity.id]: fullLocalized };
+    saveArabicOpportunityCache(nextPreview);
+
+    return fullLocalized;
+  } catch (error) {
+    console.warn('Arabic detail translation failed:', error);
+    return null;
+  }
+}
+
+/**
+ * Backwards-compatible helper pointing to fast preview translation.
+ */
+export async function translateOpportunitiesToArabic(
+  opportunities: Opportunity[],
+  onBatchTranslated?: (translatedMap: Record<string, Opportunity>) => void
+): Promise<Record<string, Opportunity>> {
+  const result = await translateOpportunitiesPreview(opportunities, onBatchTranslated);
+  return result.translatedMap;
 }
 
 export async function testConnection(): Promise<string> {
   try {
-    const ai = getAI();
-    const response = await ai.models.generateContent({
-      model: 'gemini-3-flash-preview',
-      contents: 'Respond with exactly one word: "Connected!".',
+    const response = await fetch('/api/gemini/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
     });
-    return response.text?.trim() || "Connected!";
-  } catch (error: any) {
-    console.error("Test connection failed:", error);
-    if (error.message?.includes("API_KEY_INVALID") || error.message?.includes("missing")) return "Invalid Key";
-    return "Error: " + (error.message || "Unknown error");
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      if (data?.code === 'GEMINI_API_KEY_MISSING' || data?.code === 'API_KEY_INVALID') {
+        return 'Invalid Key';
+      }
+      return 'Error: ' + (data?.error || 'Unknown error');
+    }
+    return typeof data?.result === 'string' && data.result.trim() ? data.result.trim() : 'Connected!';
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Unknown error';
+    return 'Error: ' + message;
   }
 }
 
 export async function validateLocation(location: string): Promise<boolean> {
   if (!location || location.length < 2) return false;
   try {
-    const ai = getAI();
-    const response = await ai.models.generateContent({
-      model: 'gemini-3-flash-preview',
-      contents: `Is "${location}" a real city, country, or geographical region? Answer "yes" or "no".`,
+    const response = await fetch('/api/gemini/validate-location', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ location }),
     });
-    return response.text?.toLowerCase().includes('yes') ?? false;
-  } catch (error) {
-    return true; 
+    if (!response.ok) return true;
+    const data = await response.json();
+    return Boolean(data?.valid);
+  } catch {
+    return true;
   }
 }
 
-export async function scoutOpportunities(profile: UserProfile): Promise<Opportunity[]> {
+export async function scoutOpportunities(
+  profile: UserProfile,
+  language: AppLanguage = 'en'
+): Promise<Opportunity[]> {
   try {
-    const ai = getAI();
-    // We explicitly tell the AI to look for FUTURE dates and LIVE links.
-    const prompt = `SEARCH FOR LIVE OPPORTUNITIES: 
-    Find 6 CURRENTLY OPEN ${profile.desiredTypes.join(' or ')} for a ${profile.age}-year-old student.
-    Location: Available to people in ${profile.location}.
-    Interests: ${profile.hobbies.join(', ')}.
-    CRITICAL: Only include opportunities with deadlines in LATE 2024 or 2025. 
-    Ensure the links provided are direct application pages, not homepages.`;
-
-    const response = await ai.models.generateContent({
-      model: 'gemini-3-pro-preview', // Using Pro for better search accuracy
-      contents: prompt,
-      config: {
-        tools: [{ googleSearch: {} }]
-      }
+    const response = await fetch('/api/gemini/scout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ profile, language }),
     });
 
-    const groundingChunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
-    
-    const extractionPrompt = `Based on these search results: "${response.text}", extract a valid JSON array of opportunities.
-    RULES:
-    1. Deadline must be 2024 or 2025.
-    2. Links must be absolute (start with https://).
-    3. Type must be one of: Internship, Scholarship, Competition, Volunteer, Job, Workshop, Course, Fellowship, Mentorship.
-    
-    Format as JSON Array: [{ id, title, organization, type, summary, eligibility, deadline, link, location, tags }]`;
+    if (!response.ok) {
+      console.error('Scouting request failed with status:', response.status);
+      return [];
+    }
 
-    const extractionResponse = await ai.models.generateContent({
-      model: 'gemini-3-flash-preview',
-      contents: extractionPrompt,
-      config: {
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: Type.ARRAY,
-          items: {
-            type: Type.OBJECT,
-            properties: {
-              id: { type: Type.STRING },
-              title: { type: Type.STRING },
-              organization: { type: Type.STRING },
-              type: { type: Type.STRING },
-              summary: { type: Type.STRING },
-              eligibility: { type: Type.STRING },
-              deadline: { type: Type.STRING },
-              link: { type: Type.STRING },
-              location: { type: Type.STRING },
-              tags: { type: Type.ARRAY, items: { type: Type.STRING } }
-            },
-            required: ["id", "title", "organization", "type", "summary", "eligibility", "deadline", "link", "location", "tags"]
-          }
+    const data = await response.json();
+    const mapped: Opportunity[] = Array.isArray(data?.opportunities) ? data.opportunities : [];
+
+    if (language === 'ar') {
+      const cache = getArabicOpportunityCache();
+      mapped.forEach((opp) => {
+        if (isMostlyArabic(opp.title)) {
+          cache[opp.id] = opp;
         }
-      }
-    });
+      });
+      saveArabicOpportunityCache(cache);
+      return mapped.map((opp) => (isMostlyArabic(opp.title) ? opp : localizeOpportunityFallback(opp)));
+    }
 
-    const items = JSON.parse(extractionResponse.text || '[]');
-    
-    return items.map((item: any) => ({
-      ...item,
-      id: `ai-${Math.random().toString(36).substr(2, 9)}`,
-      isScouted: true,
-      sourceUrl: item.link,
-      sourceTitle: 'Verified Web Result'
-    }));
-
+    return mapped;
   } catch (error) {
-    console.error("Scouting Error:", error);
+    console.error('Scouting Error:', error);
     return [];
   }
 }
 
 export async function getPersonalizedRecommendations(
   profile: UserProfile,
-  opportunities: Opportunity[]
+  opportunities: Opportunity[],
+  language: AppLanguage = 'en'
 ): Promise<RecommendationResponse> {
-  const userInterests = (profile.interests && profile.interests.length > 0) 
-    ? profile.interests 
+  const userInterests = (profile.interests && profile.interests.length > 0)
+    ? profile.interests
     : (profile.hobbies || []);
   const userTypes = profile.desiredTypes || [];
-  const qualText = Array.isArray(profile.qualifications) 
-    ? profile.qualifications.join('. ') 
+  const qualText = Array.isArray(profile.qualifications)
+    ? profile.qualifications.join('. ')
     : (profile.qualifications || '');
 
-  // Intelligent local scoring algorithm so changes to qualifications/interests immediately alter recommendations
-  const scored = opportunities.map(opp => {
+  // Local scoring fallback so recommendations still order sensibly if the server call fails
+  const scored = opportunities.map((opp) => {
     let score = 0;
-    // Match desired opportunity type
     if (userTypes.length > 0 && userTypes.includes(opp.type)) {
       score += 5;
     }
-    // Match interests in tags, title, or summary
-    userInterests.forEach(interest => {
+    userInterests.forEach((interest) => {
       const lower = interest.toLowerCase();
-      if (opp.tags.some(t => t.toLowerCase().includes(lower))) score += 3;
+      if (opp.tags.some((t) => t.toLowerCase().includes(lower))) score += 3;
       if (opp.title.toLowerCase().includes(lower)) score += 3;
       if (opp.summary.toLowerCase().includes(lower)) score += 2;
     });
-    // Match qualifications text keywords
     if (qualText) {
-      const keywords = qualText.toLowerCase().split(/\W+/).filter(w => w.length > 3);
-      keywords.forEach(kw => {
+      const keywords = qualText.toLowerCase().split(/\W+/).filter((w) => w.length > 3);
+      keywords.forEach((kw) => {
         if (opp.title.toLowerCase().includes(kw)) score += 2;
         if (opp.summary.toLowerCase().includes(kw)) score += 1.5;
         if (opp.eligibility.toLowerCase().includes(kw)) score += 1.5;
-        if (opp.tags.some(t => t.toLowerCase().includes(kw))) score += 2;
+        if (opp.tags.some((t) => t.toLowerCase().includes(kw))) score += 2;
       });
     }
-    // Location relevance
     if (profile.location && opp.location.toLowerCase().includes(profile.location.toLowerCase())) {
       score += 3;
     }
@@ -162,79 +348,71 @@ export async function getPersonalizedRecommendations(
   });
 
   scored.sort((a, b) => b.score - a.score);
-  const fallbackRecommendedIds = scored.slice(0, 6).map(s => s.opp.id);
-  const fallbackExplanation = qualText.trim()
-    ? `Curated based on your background in ${userInterests.slice(0, 3).join(', ')} and your unique qualifications.`
-    : `Tailored for your interest in ${userInterests.slice(0, 3).join(', ') || 'personal growth'}.`;
+  const fallbackRecommendedIds = scored.slice(0, 6).map((s) => s.opp.id);
+  const fallbackExplanation = language === 'ar'
+    ? (qualText.trim()
+        ? 'تم اختيار هذه الفرص بناءً على خلفيتك ومؤهلاتك الفريدة واهتماماتك.'
+        : 'تم تخصيص هذه التوصيات لتناسب اهتماماتك وأهدافك للنمو والتطوّر.')
+    : (qualText.trim()
+        ? `Curated based on your background in ${userInterests.slice(0, 3).join(', ')} and your unique qualifications.`
+        : `Tailored for your interest in ${userInterests.slice(0, 3).join(', ') || 'personal growth'}.`);
 
   try {
-    const ai = getAI();
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: `
-        Analyze the candidate profile and select the most relevant opportunity IDs.
-        
-        Candidate Profile:
-        - Name: ${profile.name}
-        - Age: ${profile.age}
-        - Location: ${profile.location}
-        - Focus Interests: ${userInterests.join(', ')}
-        - Preferred Opportunity Types: ${userTypes.join(', ')}
-        - Qualifications & Experience Paragraph: "${qualText}"
-
-        Available Opportunities:
-        ${JSON.stringify(opportunities.map(o => ({ 
-          id: o.id, 
-          title: o.title, 
-          type: o.type, 
-          summary: o.summary,
-          location: o.location,
-          tags: o.tags 
-        })))}
-
-        Return the top 4-8 recommended opportunity IDs matching their qualifications and interests, and a 1-sentence explanation summarizing why these fit their background.
-      `,
-      config: {
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            recommendedIds: { type: Type.ARRAY, items: { type: Type.STRING } },
-            explanation: { type: Type.STRING }
-          },
-          required: ["recommendedIds", "explanation"]
-        }
-      }
+    const response = await fetch('/api/gemini/recommendations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ profile, opportunities, language }),
     });
 
-    const parsed = JSON.parse(response.text || '{}');
-    if (parsed.recommendedIds && parsed.recommendedIds.length > 0) {
-      return parsed;
+    if (!response.ok) {
+      return { recommendedIds: fallbackRecommendedIds, explanation: fallbackExplanation };
+    }
+
+    const parsed = await response.json();
+    if (Array.isArray(parsed?.recommendedIds) && parsed.recommendedIds.length > 0) {
+      return {
+        recommendedIds: parsed.recommendedIds,
+        explanation: typeof parsed.explanation === 'string' && parsed.explanation.trim()
+          ? parsed.explanation
+          : fallbackExplanation,
+      };
     }
     return { recommendedIds: fallbackRecommendedIds, explanation: fallbackExplanation };
-  } catch (e) {
-    return { 
-      recommendedIds: fallbackRecommendedIds, 
-      explanation: fallbackExplanation 
+  } catch {
+    return {
+      recommendedIds: fallbackRecommendedIds,
+      explanation: fallbackExplanation,
     };
   }
 }
 
-export async function getPersonalizedInsight(profile: UserProfile, opportunity: Opportunity): Promise<string> {
-  const userInterests = (profile.interests && profile.interests.length > 0) ? profile.interests : (profile.hobbies || []);
-  const qualText = Array.isArray(profile.qualifications) ? profile.qualifications.join('. ') : (profile.qualifications || '');
-
+export async function getPersonalizedInsight(
+  profile: UserProfile,
+  opportunity: Opportunity,
+  language: AppLanguage = 'en'
+): Promise<string> {
   try {
-    const ai = getAI();
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: `Why is "${opportunity.title}" (${opportunity.type}) a great match for ${profile.name}? 
-      Their background: "${qualText}". 
-      Their interests: ${userInterests.join(', ')}. 
-      Max 15 words concise summary.`,
+    const response = await fetch('/api/gemini/insight', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ profile, opportunity, language }),
     });
-    return response.text?.trim() || "Matches your growth goals and background.";
-  } catch (error) {
-    return "Great fit for your skills and aspirations.";
+
+    if (!response.ok) {
+      return language === 'ar'
+        ? 'خيار ممتاز يتوافق مع مهاراتك وطموحاتك.'
+        : 'Great fit for your skills and aspirations.';
+    }
+
+    const data = await response.json();
+    return typeof data?.insight === 'string' && data.insight.trim()
+      ? data.insight.trim()
+      : (language === 'ar'
+          ? 'تناسب أهدافك في النمو والتطوّر وخلفيتك الحالية.'
+          : 'Matches your growth goals and background.');
+  } catch {
+    return language === 'ar'
+      ? 'خيار ممتاز يتوافق مع مهاراتك وطموحاتك.'
+      : 'Great fit for your skills and aspirations.';
   }
 }
