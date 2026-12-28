@@ -357,11 +357,21 @@ export async function getPersonalizedRecommendations(
         ? `Curated based on your background in ${userInterests.slice(0, 3).join(', ')} and your unique qualifications.`
         : `Tailored for your interest in ${userInterests.slice(0, 3).join(', ') || 'personal growth'}.`);
 
+  // Send only the top 60 pre-scored, compact candidates (keeps payload ~25 KB instead of multi-MB)
+  const compactCandidates = scored.slice(0, 60).map(({ opp }) => ({
+    id: opp.id,
+    title: opp.title,
+    type: opp.type,
+    summary: typeof opp.summary === 'string' ? opp.summary.slice(0, 300) : '',
+    location: opp.location,
+    tags: Array.isArray(opp.tags) ? opp.tags.slice(0, 8) : [],
+  }));
+
   try {
     const response = await fetch('/api/gemini/recommendations', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ profile, opportunities, language }),
+      body: JSON.stringify({ profile, opportunities: compactCandidates, language }),
     });
 
     if (!response.ok) {

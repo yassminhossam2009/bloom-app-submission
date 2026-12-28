@@ -39,7 +39,16 @@ import ResourcesSection, { RESOURCES_LIST } from './components/ResourcesSection'
 const LANG_STORAGE_KEY = 'bloom_language';
 
 const App: React.FC = () => {
+  const isFreshSession = useMemo(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('new') === '1';
+    } catch {
+      return false;
+    }
+  }, []);
+
   const [language, setLanguage] = useState<AppLanguage | null>(() => {
+    if (isFreshSession) return null;
     const saved = localStorage.getItem(LANG_STORAGE_KEY);
     if (saved === 'en' || saved === 'ar') return saved;
     return null;
@@ -65,16 +74,19 @@ const App: React.FC = () => {
   const [apiError, setApiError] = useState<string | null>(null);
 
   const [profile, setProfile] = useState<UserProfile | null>(() => {
+    if (isFreshSession) return null;
     const saved = localStorage.getItem('bloom_profile');
     return saved ? JSON.parse(saved) : null;
   });
 
   const [bookmarks, setBookmarks] = useState<string[]>(() => {
+    if (isFreshSession) return [];
     const saved = localStorage.getItem('bloom_bookmarks');
     return saved ? JSON.parse(saved) : [];
   });
 
   const [bookmarkedResourceIds, setBookmarkedResourceIds] = useState<string[]>(() => {
+    if (isFreshSession) return [];
     const saved = localStorage.getItem('bloom_bookmarked_resources');
     return saved ? JSON.parse(saved) : [];
   });
@@ -82,6 +94,7 @@ const App: React.FC = () => {
   const [recommendedIds, setRecommendedIds] = useState<string[]>([]);
   const [recommendationReason, setRecommendationReason] = useState<string>('');
   const [customOpportunities, setCustomOpportunities] = useState<Opportunity[]>(() => {
+    if (isFreshSession) return [];
     try {
       const saved = localStorage.getItem('bloom_custom_opportunities');
       return saved ? JSON.parse(saved) : [];
@@ -97,16 +110,20 @@ const App: React.FC = () => {
 
   const handleSelectLanguage = useCallback((lang: AppLanguage) => {
     setLanguage(lang);
-    localStorage.setItem(LANG_STORAGE_KEY, lang);
+    if (!isFreshSession) {
+      localStorage.setItem(LANG_STORAGE_KEY, lang);
+    }
     if (profile) {
       const updated: UserProfile = { ...profile, language: lang };
       setProfile(updated);
-      void syncProfileToDB(updated);
-    } else {
+      if (!isFreshSession) {
+        void syncProfileToDB(updated);
+      }
+    } else if (!isFreshSession) {
       void syncLanguageToDB(lang);
     }
     setApiError(null);
-  }, [profile]);
+  }, [profile, isFreshSession]);
 
   const handleToggleLanguage = useCallback(() => {
     const next: AppLanguage = activeLang === 'en' ? 'ar' : 'en';
@@ -122,8 +139,8 @@ const App: React.FC = () => {
 
   // Persist Profile to localStorage cache
   useEffect(() => {
-    if (profile) localStorage.setItem('bloom_profile', JSON.stringify(profile));
-  }, [profile]);
+    if (!isFreshSession && profile) localStorage.setItem('bloom_profile', JSON.stringify(profile));
+  }, [profile, isFreshSession]);
 
   // Handle Dark Mode
   useEffect(() => {
@@ -138,22 +155,22 @@ const App: React.FC = () => {
 
   // Persist Bookmarks to localStorage cache
   useEffect(() => {
-    localStorage.setItem('bloom_bookmarks', JSON.stringify(bookmarks));
-  }, [bookmarks]);
+    if (!isFreshSession) localStorage.setItem('bloom_bookmarks', JSON.stringify(bookmarks));
+  }, [bookmarks, isFreshSession]);
 
   // Persist Bookmarked Resources to localStorage cache
   useEffect(() => {
-    localStorage.setItem('bloom_bookmarked_resources', JSON.stringify(bookmarkedResourceIds));
-  }, [bookmarkedResourceIds]);
+    if (!isFreshSession) localStorage.setItem('bloom_bookmarked_resources', JSON.stringify(bookmarkedResourceIds));
+  }, [bookmarkedResourceIds, isFreshSession]);
 
   // Persist Custom Opportunities to localStorage cache
   useEffect(() => {
-    localStorage.setItem('bloom_custom_opportunities', JSON.stringify(customOpportunities));
-  }, [customOpportunities]);
+    if (!isFreshSession) localStorage.setItem('bloom_custom_opportunities', JSON.stringify(customOpportunities));
+  }, [customOpportunities, isFreshSession]);
 
   // Automatically authenticate anonymously with Supabase & migrate any existing localStorage data once on startup
   useEffect(() => {
-    if (hasSyncedUserRef.current) return;
+    if (isFreshSession || hasSyncedUserRef.current) return;
     hasSyncedUserRef.current = true;
 
     const readJson = <T,>(key: string, fallback: T): T => {
@@ -206,23 +223,23 @@ const App: React.FC = () => {
     const exists = bookmarks.includes(id);
     if (exists) {
       setBookmarks((prev) => prev.filter((x) => x !== id));
-      void removeOpportunityBookmarkFromDB(id);
+      if (!isFreshSession) void removeOpportunityBookmarkFromDB(id);
     } else {
       setBookmarks((prev) => (prev.includes(id) ? prev : [...prev, id]));
-      void saveOpportunityBookmarkToDB(id);
+      if (!isFreshSession) void saveOpportunityBookmarkToDB(id);
     }
-  }, [bookmarks]);
+  }, [bookmarks, isFreshSession]);
 
   const toggleBookmarkResource = useCallback((id: string) => {
     const exists = bookmarkedResourceIds.includes(id);
     if (exists) {
       setBookmarkedResourceIds((prev) => prev.filter((x) => x !== id));
-      void removeResourceBookmarkFromDB(id);
+      if (!isFreshSession) void removeResourceBookmarkFromDB(id);
     } else {
       setBookmarkedResourceIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
-      void saveResourceBookmarkToDB(id);
+      if (!isFreshSession) void saveResourceBookmarkToDB(id);
     }
-  }, [bookmarkedResourceIds]);
+  }, [bookmarkedResourceIds, isFreshSession]);
 
   /**
    * Loads custom opportunities from LocalStorage and Supabase DB
@@ -230,7 +247,7 @@ const App: React.FC = () => {
   const loadCustomAndDBOpportunities = useCallback(async () => {
     let customList: Opportunity[] = [];
     
-    const savedCustom = localStorage.getItem('bloom_custom_opportunities');
+    const savedCustom = isFreshSession ? null : localStorage.getItem('bloom_custom_opportunities');
     if (savedCustom) {
       try {
         customList = JSON.parse(savedCustom);
@@ -351,7 +368,7 @@ const App: React.FC = () => {
           const combined = [...aiItems, ...prev];
           return Array.from(new Map(combined.map(o => [o.id, o])).values());
         });
-        void upsertCustomOpportunitiesToDB(aiItems);
+        if (!isFreshSession) void upsertCustomOpportunitiesToDB(aiItems);
         setAllOpportunities(prev => {
           const combined = [...aiItems, ...prev];
           return Array.from(new Map(combined.map(o => [o.id, o])).values());
@@ -594,8 +611,10 @@ const App: React.FC = () => {
         onComplete={(completedProfile) => {
           const withLang: UserProfile = { ...completedProfile, language };
           setProfile(withLang);
-          localStorage.setItem('bloom_profile', JSON.stringify(withLang));
-          void syncProfileToDB(withLang);
+          if (!isFreshSession) {
+            localStorage.setItem('bloom_profile', JSON.stringify(withLang));
+            void syncProfileToDB(withLang);
+          }
         }}
       />
     );
@@ -980,8 +999,10 @@ const App: React.FC = () => {
             onLanguageChange={handleSelectLanguage}
             onSave={(updatedProfile) => {
               setProfile(updatedProfile);
-              localStorage.setItem('bloom_profile', JSON.stringify(updatedProfile));
-              void syncProfileToDB(updatedProfile);
+              if (!isFreshSession) {
+                localStorage.setItem('bloom_profile', JSON.stringify(updatedProfile));
+                void syncProfileToDB(updatedProfile);
+              }
               refreshRecommendations(updatedProfile, allOpportunities, language);
               setActiveTab('feed');
             }} 
